@@ -1254,7 +1254,7 @@ def p2magic():
         print(f"[8] Health Song - Cura ambos os jogadores ou revive {p1} (20 SP)")
         magicOptions = [5, 6, 7, 8, 0]
         if p2Parry == True:
-            print("[9] Parry - Prepara uma postura por 1 turno que reflete o ataque e derruba o inimigo (18 SP)")
+            print("[9] Parry - Reflete um ataque por 1 turno (5 SP)")
             magicOptions.append(9)
         if p2Sacrifice == True:
             print("[10] Sacrifice - Tira HP para restaurar 50% do SP dos aliados (20 HP)")
@@ -1364,7 +1364,7 @@ def p2magic():
                 p1hp = int(p1maxHP / 2)
                 return True
         elif p2action == 9:
-            if p2sp < 18:
+            if p2sp < 5:
                 print("SP insuficiente!")
                 wait()
                 clear()
@@ -1372,7 +1372,7 @@ def p2magic():
             parryActive = True
             print("Entrou em postura de parry por 1 turno!")
             print("-------------------------------------------------------------")
-            p2sp -= 18
+            p2sp -= 5
             if p2sp < 0:
                 p2sp = 0
             wait()
