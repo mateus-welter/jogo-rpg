@@ -31,11 +31,19 @@ def p1stats():
     print(f"HP do {p1}: {p1hp}/{p1maxHP}")
     print(f"SP do {p1}: {p1sp}/30")
     print(f"HP do inimigo: {enemyhp}/{enemyMaxHP}")
+    if mini1hp > 0:
+        status_m1 = " [Protegendo]" if mini1Protect else (" [Derrubado]" if mini1Down else "")
+        print(f"HP do Mini Inimigo 1: {mini1hp}/75{status_m1}")
+    if mini2hp > 0:
+        status_m2 = " [Protegendo]" if mini2Protect else (" [Derrubado]" if mini2Down else "")
+        print(f"HP do Mini Inimigo 2: {mini2hp}/75{status_m2}")
 p1fireTurns = 0
 p1Ult = 0
 if p1Ult > 100:
     p1Ult = 100
 skipP1 = False
+p1Down = False
+p1Frozen = False
 p1block = False
 p1MotivateATK = False
 p1MotivateDEF = False
@@ -77,7 +85,15 @@ def p2stats():
     print(f"HP do {p2}: {p2hp}/80")
     print(f"SP do {p2}: {p2sp}/{p2MaxSP}")
     print(f"HP do inimigo: {enemyhp}/{enemyMaxHP}")
+    if mini1hp > 0:
+        status_m1 = " [Protegendo]" if mini1Protect else (" [Derrubado]" if mini1Down else "")
+        print(f"HP do Mini Inimigo 1: {mini1hp}/75{status_m1}")
+    if mini2hp > 0:
+        status_m2 = " [Protegendo]" if mini2Protect else (" [Derrubado]" if mini2Down else "")
+        print(f"HP do Mini Inimigo 2: {mini2hp}/75{status_m2}")
 skipP2 = False
+p2Down = False
+p2Frozen = False
 p2MotivateATK = False
 p2MotivateDEF = False
 p2Defend = False
@@ -96,10 +112,10 @@ if enemyhp > enemyMaxHP:
     enemyhp = enemyMaxHP
 turns = 0
 skipEnemy = False
+enemyDown = False
 enemyFrozen = False
 enemyDefend = False
 enemyChargeActive = False
-enemyParryActive = False
 p1target = 0
 p2target = 0
 enemyfireTurns = 0
@@ -112,11 +128,29 @@ atkDebuff = False
 defDebuff = False
 ragedEnemy = False
 
+# mini inimigos
+mini1hp = 0
+mini2hp = 0
+mini1Turns = 0
+mini2Turns = 0
+mini1Protect = False
+mini2Protect = False
+mini1Down = False
+mini2Down = False
+mini1Frozen = False
+mini2Frozen = False
+skipMini1 = False
+skipMini2 = False
+
 # abilities
 p1onFire = False
 p2onFire = False
 enemyOnFire = False
 enemyDistress = False
+p1Distress = False
+p2Distress = False
+p1DistressTurns = 0
+p2DistressTurns = 0
 
 def p1Burn():
     global p1fireTurns, p1hp, p1onFire, damageTaken
@@ -251,17 +285,34 @@ def burn():
         clear()
 
 def distress():
-    global enemyDistress, distressTurns
-    if not enemyDistress:
-        return
-    distressTurns += 1
-    if distressTurns > 3:
-        enemyDistress = False
-        distressTurns = 0
-        print("O distresse do inimigo passou...")
-        print("-------------------------------------------------------------")
-        wait()
-        clear()
+    global enemyDistress, distressTurns, p1Distress, p1DistressTurns, p2Distress, p2DistressTurns
+    if enemyDistress:
+        distressTurns += 1
+        if distressTurns > 3:
+            enemyDistress = False
+            distressTurns = 0
+            print("O distresse do inimigo passou...")
+            print("-------------------------------------------------------------")
+            wait()
+            clear()
+    if p1Distress:
+        p1DistressTurns += 1
+        if p1DistressTurns > 3:
+            p1Distress = False
+            p1DistressTurns = 0
+            print(f"O distresse de {p1} passou...")
+            print("-------------------------------------------------------------")
+            wait()
+            clear()
+    if p2Distress:
+        p2DistressTurns += 1
+        if p2DistressTurns > 3:
+            p2Distress = False
+            p2DistressTurns = 0
+            print(f"O distresse de {p2} passou...")
+            print("-------------------------------------------------------------")
+            wait()
+            clear()
 
 def pray():
     global p1, p1hp, p1maxHP, p2, p2hp, p2sp, heal
@@ -418,43 +469,200 @@ def p1Desviou():
         return random.randint(1, 4) == 1
     return False
 
-def aplicar_dano_inimigo(dano, atacante=1, pode_parry=True):
-    global enemyhp, enemyDefend, enemyParryActive, p1hp, p2hp, p1, p2, damageDealt, p1Damage, p2Damage, damageTaken
-    if pode_parry and enemyParryActive:
-        enemyParryActive = False
-        print(f"O inimigo deu um parry no ataque e refletiu {dano} de dano!")
-        print("-------------------------------------------------------------")
+def escolher_alvo():
+    global enemyhp, enemyMaxHP, mini1hp, mini2hp
+    if mini1hp <= 0 and mini2hp <= 0:
+        return 1
+    print("-------------------------------------------------------------")
+    print("Escolha o alvo:")
+    print(f"[1] Inimigo ({enemyhp}/{enemyMaxHP} HP)")
+    opcoes = [1, 0]
+    if mini1hp > 0:
+        print(f"[2] Mini Inimigo 1 ({mini1hp}/75 HP)")
+        opcoes.append(2)
+    if mini2hp > 0:
+        print(f"[3] Mini Inimigo 2 ({mini2hp}/75 HP)")
+        opcoes.append(3)
+    print("[0] Voltar")
+    try:
+        alvo = int(input("Qual alvo: "))
+    except ValueError:
+        alvo = -1
+    while alvo not in opcoes:
+        try:
+            alvo = int(input("Escolha um alvo válido: "))
+        except ValueError:
+            alvo = -1
+    return alvo
+
+def alvo_congelado(alvo):
+    global enemyFrozen, mini1Frozen, mini2Frozen
+    if alvo == 1:
+        return enemyFrozen
+    elif alvo == 2:
+        return mini1Frozen
+    elif alvo == 3:
+        return mini2Frozen
+    return False
+
+def limpar_gelo_alvo(alvo):
+    global enemyFrozen, mini1Frozen, mini2Frozen
+    if alvo == 1:
+        enemyFrozen = False
+    elif alvo == 2:
+        mini1Frozen = False
+    elif alvo == 3:
+        mini2Frozen = False
+
+def aplicar_dano_inimigo(dano, atacante=1, pode_parry=True, alvo=1, is_crit=False, bonus_tonto=0):
+    global enemyhp, enemyDefend, ragedEnemy, p1hp, p2hp, p1, p2, damageDealt, p1Damage, p2Damage, damageTaken
+    global enemyDown, skipEnemy, mini1hp, mini2hp, mini1Protect, mini2Protect, mini1Down, mini2Down, skipMini1, skipMini2, mini1Frozen, mini2Frozen
+
+    if alvo == 1:
+        if mini1hp > 0 and mini1Protect:
+            print("Mini Inimigo 1 usou seu corpo para proteger o chefe!")
+            mini1Protect = False
+            alvo = 2
+        elif mini2hp > 0 and mini2Protect:
+            print("Mini Inimigo 2 usou seu corpo para proteger o chefe!")
+            mini2Protect = False
+            alvo = 3
+
+    if alvo == 1:
+        if pode_parry and ragedEnemy and random.randint(1, 5) == 1:
+            print(f"O inimigo refletiu o ataque de surpresa e devolveu {dano} de dano!")
+            print("-------------------------------------------------------------")
+            if atacante == 1:
+                p1hp -= dano
+                damageTaken += dano
+                if p1hp < 0:
+                    p1hp = 0
+                print(f"{p1} recebeu {dano} de dano refletido!")
+            else:
+                p2hp -= dano
+                damageTaken += dano
+                if p2hp < 0:
+                    p2hp = 0
+                print(f"{p2} recebeu {dano} de dano refletido!")
+            return 0
+        if enemyDefend:
+            dano //= 2
+            enemyDefend = False
+            print("O inimigo defendeu e reduziu o dano pela metade!")
+        dano_causado = min(enemyhp, dano)
+        damageDealt += dano_causado
         if atacante == 1:
-            p1hp -= dano
-            damageTaken += dano
-            if p1hp < 0:
-                p1hp = 0
-            print(f"{p1} recebeu {dano} de dano refletido!")
+            p1Damage += dano_causado
         else:
-            p2hp -= dano
-            damageTaken += dano
-            if p2hp < 0:
-                p2hp = 0
-            print(f"{p2} recebeu {dano} de dano refletido!")
-        return 0
-    if enemyDefend:
-        dano //= 2
-        enemyDefend = False
-        print("O inimigo defendeu e reduziu o dano pela metade!")
-    dano_causado = min(enemyhp, dano)
-    damageDealt += dano_causado
-    if atacante == 1:
-        p1Damage += dano_causado
-    else:
-        p2Damage += dano_causado
-    enemyhp -= dano
-    if enemyhp < 0:
-        enemyhp = 0
-    return dano
+            p2Damage += dano_causado
+        enemyhp -= dano
+        if enemyhp < 0:
+            enemyhp = 0
+        if enemyhp > 0:
+            if is_crit:
+                enemyDown = True
+                print("Derrubou o inimigo!")
+            elif enemyDown:
+                chance_tonto = min(90, 20 + dano + bonus_tonto)
+                if random.randint(1, 100) <= chance_tonto:
+                    skipEnemy = True
+                    enemyDown = False
+                    print("O inimigo ficou tonto e vai perder o próximo turno!")
+                else:
+                    enemyDown = False
+                    print("O inimigo não ficou tonto e se levantou!")
+        return dano
+
+    elif alvo == 2:
+        dano_causado = min(mini1hp, dano)
+        damageDealt += dano_causado
+        if atacante == 1:
+            p1Damage += dano_causado
+        else:
+            p2Damage += dano_causado
+        mini1hp -= dano
+        if mini1hp <= 0:
+            mini1hp = 0
+            mini1Down = False
+            mini1Protect = False
+            mini1Frozen = False
+            skipMini1 = False
+            print("Mini Inimigo 1 foi derrotado!")
+        else:
+            if is_crit:
+                mini1Down = True
+                print("Derrubou o Mini Inimigo 1!")
+            elif mini1Down:
+                chance_tonto = min(90, 20 + dano + bonus_tonto)
+                if random.randint(1, 100) <= chance_tonto:
+                    skipMini1 = True
+                    mini1Down = False
+                    print("Mini Inimigo 1 ficou tonto e vai perder o próximo turno!")
+                else:
+                    mini1Down = False
+                    print("Mini Inimigo 1 não ficou tonto e se levantou!")
+        return dano
+
+    elif alvo == 3:
+        dano_causado = min(mini2hp, dano)
+        damageDealt += dano_causado
+        if atacante == 1:
+            p1Damage += dano_causado
+        else:
+            p2Damage += dano_causado
+        mini2hp -= dano
+        if mini2hp <= 0:
+            mini2hp = 0
+            mini2Down = False
+            mini2Protect = False
+            mini2Frozen = False
+            skipMini2 = False
+            print("Mini Inimigo 2 foi derrotado!")
+        else:
+            if is_crit:
+                mini2Down = True
+                print("Derrubou o Mini Inimigo 2!")
+            elif mini2Down:
+                chance_tonto = min(90, 20 + dano + bonus_tonto)
+                if random.randint(1, 100) <= chance_tonto:
+                    skipMini2 = True
+                    mini2Down = False
+                    print("Mini Inimigo 2 ficou tonto e vai perder o próximo turno!")
+                else:
+                    mini2Down = False
+                    print("Mini Inimigo 2 não ficou tonto e se levantou!")
+        return dano
+
+def todos_derrubados():
+    return (
+        enemyhp > 0 and mini1hp > 0 and mini2hp > 0
+        and enemyDown and mini1Down and mini2Down
+        and p1hp > 0 and p2hp > 0
+    )
+
+def ataque_de_time(atacante=1):
+    global p1, p2, p1atk, p1atkBonus, p2atk, enemyhp, mini1hp, mini2hp, p1Distress, p2Distress
+    dano_time = random.randint(20, 40) + p1atk + p1atkBonus + p2atk
+    if p1Distress or p2Distress:
+        dano_time //= 2
+    print(f"{p1} e {p2} realizaram um ATAQUE DE TIME!")
+    print("-------------------------------------------------------------")
+    if enemyhp > 0:
+        d1 = aplicar_dano_inimigo(dano_time, atacante=atacante, pode_parry=False, alvo=1, bonus_tonto=25)
+        print(f"Inimigo principal tomou {d1} de dano!")
+    if mini1hp > 0:
+        d2 = aplicar_dano_inimigo(dano_time, atacante=atacante, pode_parry=False, alvo=2, bonus_tonto=25)
+        print(f"Mini Inimigo 1 tomou {d2} de dano!")
+    if mini2hp > 0:
+        d3 = aplicar_dano_inimigo(dano_time, atacante=atacante, pode_parry=False, alvo=3, bonus_tonto=25)
+        print(f"Mini Inimigo 2 tomou {d3} de dano!")
+    print("-------------------------------------------------------------")
+    wait()
+    clear()
 
 # ações                               
 def p1menu():
-    global p1hp, p1sp, p1atk, p1atkBonus, p2hp, p2sp, p2MaxSP, enemyhp, skipP1, skipP2, skipEnemy, p1MotivateATK, p1maxHP, abilityCharge, rabbitTurn, rabbitActive, defDebuff, defDebuffTurns, p1MotivateDEF, p2MotivateATK, p2MotivateDEF, ult, p1Ult, p2Ult, p2ultCharge, inventory, p1Defend, p1block, damageDealt, p1Damage
+    global p1hp, p1sp, p1atk, p1atkBonus, p2hp, p2sp, p2MaxSP, enemyhp, skipP1, p1Down, p1Frozen, skipP2, skipEnemy, p1MotivateATK, p1maxHP, abilityCharge, rabbitTurn, rabbitActive, defDebuff, defDebuffTurns, p1MotivateDEF, p2MotivateATK, p2MotivateDEF, ult, p1Ult, p2Ult, p2ultCharge, inventory, p1Defend, p1block, damageDealt, p1Damage, p1Distress
     if p1hp <= 0:
         return
     p1Defend = False
@@ -465,15 +673,23 @@ def p1menu():
         p1stats()
         print(f"{p1} não pode se mexer!")
         skipP1 = False
+        p1Frozen = False
+        p1Down = False
         wait()
         clear()
         return
+    if p1Down:
+        p1Down = False
+        print(f"{p1} se levantou!")
+        wait()
+        clear()
     if rabbitActive and p1hp > 0:
         if rabbitTurn < 3:
             print(f"O coelho curou {p1} com 10 HP!")
             p1hp += 10
             if p1hp > p1maxHP:
                 p1hp = p1maxHP
+    extra_usado = False
     while True:
         if p1hp <= 0 or enemyhp <= 0:
             return
@@ -486,9 +702,12 @@ def p1menu():
         if invAccess == True:
             actOption.append(4)
             print(f"[4] Itens - Utiliza um item da mochila ({len(inventory) - 1} restantes)")
-        if skipEnemy == True and p2hp > 0:
+        if extra_usado and p2hp > 0:
             actOption.append(5)
             print(f"[5] Trocar - Passa seu turno extra para {p2}")
+        if todos_derrubados():
+            actOption.append(6)
+            print("[6] Ataque de Time - Ataca todos os inimigos derrubados com chance de tontear")
         try:
             p1action = int(input("O que fazer: "))
         except ValueError:
@@ -499,8 +718,15 @@ def p1menu():
             except ValueError:
                 p1action = 0
         if p1action == 1:
+            alvo = escolher_alvo()
+            if alvo == 0:
+                clear()
+                continue
             p1dmg = random.randint(6, 24) + p1atk + p1atkBonus
-            if abilityCharge:
+            congelado = alvo_congelado(alvo)
+            if congelado:
+                crit = 6
+            elif abilityCharge:
                 crit = random.randint(3, 6)
             else:
                 crit = random.randint(1, 6)
@@ -514,23 +740,30 @@ def p1menu():
                 if defDebuffTurns >= 3:
                     defDebuff = False
                     defDebuffTurns = 0
+            if p1Distress:
+                p1dmg //= 2
             if crit == 6:
                 p1dmg = int(p1dmg * 1.5)
-                dano_final = aplicar_dano_inimigo(p1dmg, atacante=1)
+                if congelado:
+                    limpar_gelo_alvo(alvo)
+                dano_final = aplicar_dano_inimigo(p1dmg, atacante=1, alvo=alvo, is_crit=True)
                 if dano_final > 0:
-                    print(f"Crítico! {p1} atacou e deu {dano_final} de dano! Derrubou o inimigo!")
-                    skipEnemy = True
+                    if congelado:
+                        print(f"Quebrou o gelo! Crítico garantido! {p1} atacou e deu {dano_final} de dano!")
+                    else:
+                        print(f"Crítico! {p1} atacou e deu {dano_final} de dano!")
                 print("-------------------------------------------------------------")
                 wait()
                 clear()
                 if enemyhp <= 0:
                     return
-                if dano_final > 0:
+                if dano_final > 0 and not extra_usado:
+                    extra_usado = True
                     print("-------------------------TURNO EXTRA!------------------------")
                     continue
                 return
             else:
-                dano_final = aplicar_dano_inimigo(p1dmg, atacante=1)
+                dano_final = aplicar_dano_inimigo(p1dmg, atacante=1, alvo=alvo, is_crit=False)
                 if dano_final > 0:
                     print(f"{p1} atacou e deu {dano_final} de dano!")
                 print("-------------------------------------------------------------")
@@ -543,8 +776,11 @@ def p1menu():
             if res == "extra":
                 if enemyhp <= 0 or p1hp <= 0:
                     return
-                print("-------------------------TURNO EXTRA!------------------------")
-                continue
+                if not extra_usado:
+                    extra_usado = True
+                    print("-------------------------TURNO EXTRA!------------------------")
+                    continue
+                return
             elif res == True:
                 return
         elif p1action == 3:
@@ -821,9 +1057,12 @@ def p1menu():
             clear()
             p2menu()
             return
+        elif p1action == 6:
+            ataque_de_time(atacante=1)
+            return
 
 def p1abilities():
-    global p1hp, p1sp, p1atk, p1atkBonus, p1slashBonus, p1maxHP, p2hp, p2sp, enemyhp, skipP1, skipP2, skipEnemy, enemyFrozen, p1block, p1MotivateATK, abilityCharge, p1Ult, defDebuff, defDebuffTurns, speed, speedTurns, enemyOnFire, enemyfireTurns, damageDealt, p1Damage, taunt, tauntActive, tauntTurns, p1upgradeDoubled
+    global p1hp, p1sp, p1atk, p1atkBonus, p1slashBonus, p1maxHP, p2hp, p2sp, enemyhp, mini1hp, mini2hp, skipP1, skipP2, skipEnemy, enemyFrozen, p1block, p1MotivateATK, abilityCharge, p1Ult, defDebuff, defDebuffTurns, speed, speedTurns, enemyOnFire, enemyfireTurns, damageDealt, p1Damage, taunt, tauntActive, tauntTurns, p1Distress
     while True:
         p1stats()
         print(f"------------------------{p1} - Habilidades--------------------------")
@@ -844,7 +1083,7 @@ def p1abilities():
             abilityChoice.append(11)
         if ult == True:
             ult_dmg = 75 + p1atk + p1atkBonus
-            print(f"[12] Ult - {ult_dmg} de dano ao inimigo, pula o próximo turno dele e recupera 15 HP para todos os aliados. (20 SP) ({p1Ult}%)")
+            print(f"[12] Ult - {ult_dmg} de dano a todos os inimigos com chance de crítico (aumenta com Charge) e recupera 15 HP para todos os aliados. (20 SP) ({p1Ult}%)")
             abilityChoice.append(12)
             
         print("[0] Voltar")
@@ -863,8 +1102,13 @@ def p1abilities():
                 wait()
                 clear()
                 continue
+            alvo = escolher_alvo()
+            if alvo == 0:
+                clear()
+                continue
             slash = random.randint(10, 40) + p1atk + p1atkBonus + p1slashBonus
-            if enemyFrozen:
+            congelado = alvo_congelado(alvo)
+            if congelado:
                 slashCrit = 3
             elif abilityCharge:
                 slashCrit = random.randint(2, 3)
@@ -880,16 +1124,18 @@ def p1abilities():
                 if defDebuffTurns >= 3:
                     defDebuff = False
                     defDebuffTurns = 0
+            if p1Distress:
+                slash //= 2
             if slashCrit == 3:
                 slash = int(slash * 1.5)
-                dano_final = aplicar_dano_inimigo(slash, atacante=1)
+                if congelado:
+                    limpar_gelo_alvo(alvo)
+                dano_final = aplicar_dano_inimigo(slash, atacante=1, alvo=alvo, is_crit=True)
                 if dano_final > 0:
-                    if enemyFrozen:
-                        print(f"Quebrou o gelo! Crítico garantido! {p1} usou Slash e deu {dano_final} de dano! Derrubou o inimigo!")
-                        enemyFrozen = False
+                    if congelado:
+                        print(f"Quebrou o gelo! Crítico garantido! {p1} usou Slash e deu {dano_final} de dano!")
                     else:
-                        print(f"Crítico! {p1} usou Slash e deu {dano_final} de dano! Derrubou o inimigo!")
-                    skipEnemy = True
+                        print(f"Crítico! {p1} usou Slash e deu {dano_final} de dano!")
                 print("-------------------------------------------------------------")
                 p1hp -= 25
                 if p1hp < 0:
@@ -900,7 +1146,7 @@ def p1abilities():
                     return "extra"
                 return True
             else:
-                dano_final = aplicar_dano_inimigo(slash, atacante=1)
+                dano_final = aplicar_dano_inimigo(slash, atacante=1, alvo=alvo, is_crit=False)
                 if dano_final > 0:
                     print(f"{p1} usou Slash e deu {dano_final} de dano!")
                 print("-------------------------------------------------------------")
@@ -936,6 +1182,10 @@ def p1abilities():
                 wait()
                 clear()
                 continue
+            alvo = escolher_alvo()
+            if alvo == 0:
+                clear()
+                continue
             fire = random.randint(8, 32) + p1atk + p1atkBonus
             if p1MotivateATK == True:
                 fire *= 2
@@ -946,17 +1196,20 @@ def p1abilities():
                 if defDebuffTurns >= 3:
                     defDebuff = False
                     defDebuffTurns = 0
-            dano_final = aplicar_dano_inimigo(fire, atacante=1)
+            if p1Distress:
+                fire //= 2
+            dano_final = aplicar_dano_inimigo(fire, atacante=1, alvo=alvo)
             p1sp -= 8
             if p1sp < 0:
                 p1sp = 0
             if dano_final > 0:
                 print(f"{p1} usou Fire e deu {dano_final} de dano!")
-                p1Apply = random.randint(1, 3)
-                if p1Apply == 3 and enemyhp > 0:
-                    enemyOnFire = True
-                    enemyfireTurns = 0
-                    print("O inimigo pegou fogo!")
+                if alvo == 1:
+                    p1Apply = random.randint(1, 3)
+                    if p1Apply == 3 and enemyhp > 0:
+                        enemyOnFire = True
+                        enemyfireTurns = 0
+                        print("O inimigo pegou fogo!")
             print("-------------------------------------------------------------")
             wait()
             clear()
@@ -982,8 +1235,12 @@ def p1abilities():
                 wait()
                 clear()
                 continue
+            alvo = escolher_alvo()
+            if alvo == 0:
+                clear()
+                continue
             roubo = int(p1maxHP * 0.25)
-            dano_final = aplicar_dano_inimigo(roubo, atacante=1)
+            dano_final = aplicar_dano_inimigo(roubo, atacante=1, pode_parry=False, alvo=alvo)
             p1sp -= 10
             if p1sp < 0:
                 p1sp = 0
@@ -1033,9 +1290,27 @@ def p1abilities():
                     p1sp = 0
                 p1Ult = 0
                 ult_dmg = 75 + p1atk + p1atkBonus
-                dano_final = aplicar_dano_inimigo(ult_dmg, atacante=1, pode_parry=False)
-                print(f"Usou o ataque supremo e deu {dano_final} de dano! Carga voltou para 0.")
-                skipEnemy = True
+                if p1MotivateATK:
+                    ult_dmg *= 2
+                    p1MotivateATK = False
+                if abilityCharge:
+                    ult_crit = random.randint(1, 4) != 1
+                    abilityCharge = False
+                else:
+                    ult_crit = random.randint(1, 4) == 4
+                if p1Distress:
+                    ult_dmg //= 2
+                if ult_crit:
+                    ult_dmg = int(ult_dmg * 1.5)
+                    print(f"Crítico! Usou o ataque supremo em todos os inimigos e deu {ult_dmg} de dano! Carga voltou para 0.")
+                else:
+                    print(f"Usou o ataque supremo em todos os inimigos e deu {ult_dmg} de dano! Carga voltou para 0.")
+                if enemyhp > 0:
+                    aplicar_dano_inimigo(ult_dmg, atacante=1, pode_parry=False, alvo=1, is_crit=ult_crit)
+                if mini1hp > 0:
+                    aplicar_dano_inimigo(ult_dmg, atacante=1, pode_parry=False, alvo=2, is_crit=ult_crit)
+                if mini2hp > 0:
+                    aplicar_dano_inimigo(ult_dmg, atacante=1, pode_parry=False, alvo=3, is_crit=ult_crit)
                 p1hp += 15
                 if p1hp > p1maxHP:
                     p1hp = p1maxHP
@@ -1045,6 +1320,8 @@ def p1abilities():
                         p2hp = 80
                 wait()
                 clear()
+                if ult_crit:
+                    return "extra"
                 return True
         elif p1ability == 0:
             clear()
@@ -1162,7 +1439,7 @@ def p1cards():
         clear()
 
 def p2menu():
-    global p1hp, p1sp, p1atk, p2hp, p2sp, p2MaxSP, enemyhp, skipP1, skipP2, skipEnemy, p2MotivateATK, p2Summon, rabbitTurn, rabbitActive, defDebuff, defDebuffTurns, p2Defend, enemyDistress, distressTurns, parryActive, damageDealt, p2Damage
+    global p1hp, p1sp, p1atk, p2hp, p2sp, p2MaxSP, enemyhp, skipP1, skipP2, p2Down, p2Frozen, skipEnemy, p2MotivateATK, p2Summon, rabbitTurn, rabbitActive, defDebuff, defDebuffTurns, p2Defend, enemyDistress, distressTurns, parryActive, damageDealt, p2Damage, p2Distress
     if p2hp <= 0:
         return
     p2Defend = False
@@ -1171,9 +1448,16 @@ def p2menu():
         p2stats()
         print(f"{p2} não pode se mexer!")
         skipP2 = False
+        p2Frozen = False
+        p2Down = False
         wait()
         clear()
         return
+    if p2Down:
+        p2Down = False
+        print(f"{p2} se levantou!")
+        wait()
+        clear()
     if rabbitActive and p2hp > 0:
         if rabbitTurn < 3:
             print(f"O coelho curou {p2} com 10 HP!")
@@ -1192,6 +1476,9 @@ def p2menu():
         if p2Summon == True:
             print("[4] Sumonar - Menu de animais")
             p2Option.append(4)
+        if todos_derrubados():
+            print("[5] Ataque de Time - Ataca todos os inimigos derrubados com chance de tontear")
+            p2Option.append(5)
         try:
             p2action = int(input("O que fazer: "))
         except ValueError:
@@ -1202,7 +1489,12 @@ def p2menu():
             except ValueError:
                 p2action = 0
         if p2action == 1:
+            alvo = escolher_alvo()
+            if alvo == 0:
+                clear()
+                continue
             p2dmg = random.randint(4, 16) + p2atk
+            congelado = alvo_congelado(alvo)
             if p2MotivateATK == True:
                 p2dmg *= 2
                 p2MotivateATK = False
@@ -1212,14 +1504,24 @@ def p2menu():
                 if defDebuffTurns >= 3:
                     defDebuff = False
                     defDebuffTurns = 0
-            dano_final = aplicar_dano_inimigo(p2dmg, atacante=2)
-            if dano_final > 0:
-                print(f"{p2} atacou e deu {dano_final} de dano!")
-                p2Distress = random.randint(1, 6)
-                if p2Distress == 6 and enemyhp > 0:
-                    enemyDistress = True
-                    distressTurns = 0
-                    print("O inimigo ficou distressado! -ATK")
+            if p2Distress:
+                p2dmg //= 2
+            if congelado:
+                p2dmg = int(p2dmg * 1.5)
+                limpar_gelo_alvo(alvo)
+                dano_final = aplicar_dano_inimigo(p2dmg, atacante=2, alvo=alvo, is_crit=True)
+                if dano_final > 0:
+                    print(f"Quebrou o gelo! Crítico garantido! {p2} atacou e deu {dano_final} de dano!")
+            else:
+                dano_final = aplicar_dano_inimigo(p2dmg, atacante=2, alvo=alvo, is_crit=False)
+                if dano_final > 0:
+                    print(f"{p2} atacou e deu {dano_final} de dano!")
+                    if alvo == 1:
+                        p2DistressRoll = random.randint(1, 6)
+                        if p2DistressRoll == 6 and enemyhp > 0:
+                            enemyDistress = True
+                            distressTurns = 0
+                            print("O inimigo ficou distressado! -ATK")
             print("-------------------------------------------------------------")
             wait()
             clear()
@@ -1242,9 +1544,12 @@ def p2menu():
             clear()
             if p2Casts():
                 return
+        elif p2action == 5:
+            ataque_de_time(atacante=2)
+            return
 
 def p2magic():
-    global p1hp, p1sp, p1atk, p1maxHP, p2hp, p2sp, p2MaxSP, enemyhp, heal, skipP1, skipP2, p1, p2, p2MotivateATK, p2Parry, p2Ult, parryActive, p2ultCharge, defDebuff, defDebuffTurns, atkDebuff, atkDebuffTurns, skipEnemy, enemyFrozen, enemyOnFire, damageDealt, p2Damage, p2upgradeDoubled
+    global p1hp, p1sp, p1atk, p1maxHP, p2hp, p2sp, p2MaxSP, enemyhp, mini1hp, mini2hp, heal, skipP1, skipP2, p1, p2, p2MotivateATK, p2Parry, p2Ult, parryActive, p2ultCharge, defDebuff, defDebuffTurns, atkDebuff, atkDebuffTurns, skipEnemy, enemyFrozen, skipMini1, mini1Frozen, skipMini2, mini2Frozen, enemyOnFire, damageDealt, p2Damage, p2Distress
     while True:
         p2stats()
         print(f"------------------------{p2} - Magia--------------------------")
@@ -1260,7 +1565,7 @@ def p2magic():
             print("[10] Sacrifice - Tira HP para restaurar 50% do SP dos aliados (20 HP)")
             magicOptions.append(10)
         if p2Parry == True and p2Summon == True and p2Sacrifice == True:
-            print(f"[11] Ult - 50 de dano ao inimigo, diminui o ataque e defesa dele, e restaura SP por completo. (40 HP) ({p2ultCharge}%)")
+            print(f"[11] Ult - 50 de dano a todos os inimigos, diminui ataque e defesa, e restaura SP por completo. (40 HP) ({p2ultCharge}%)")
             magicOptions.append(11)
         print("[0] Voltar")
         try:
@@ -1278,11 +1583,15 @@ def p2magic():
                 wait()
                 clear()
                 continue
+            alvo = escolher_alvo()
+            if alvo == 0:
+                clear()
+                continue
             ice = random.randint(8, 36) + p2atk + p2magBonus
             if p2MotivateATK == True:
                 ice *= 2
                 p2MotivateATK = False
-            if enemyOnFire:
+            if alvo == 1 and enemyOnFire:
                 ice = int(ice * 1.5)
                 print("Choque térmico! Dano do gelo ampliado contra o inimigo em chamas! O fogo foi apagado...")
                 enemyOnFire = False
@@ -1292,16 +1601,27 @@ def p2magic():
                 if defDebuffTurns >= 3:
                     defDebuff = False
                     defDebuffTurns = 0
-            dano_final = aplicar_dano_inimigo(ice, atacante=2)
+            if p2Distress:
+                ice //= 2
+            dano_final = aplicar_dano_inimigo(ice, atacante=2, alvo=alvo)
             p2sp -= 9
             if p2sp < 0:
                 p2sp = 0
             if dano_final > 0:
                 print(f"{p2} usou Ice e deu {dano_final} de dano!")
-                if random.randint(1, 3) == 3 and enemyhp > 0:
-                    skipEnemy = True
-                    enemyFrozen = True
-                    print("Congelou o inimigo!")
+                if random.randint(1, 3) == 3:
+                    if alvo == 1 and enemyhp > 0:
+                        skipEnemy = True
+                        enemyFrozen = True
+                        print("Congelou o inimigo!")
+                    elif alvo == 2 and mini1hp > 0:
+                        skipMini1 = True
+                        mini1Frozen = True
+                        print("Congelou o Mini Inimigo 1!")
+                    elif alvo == 3 and mini2hp > 0:
+                        skipMini2 = True
+                        mini2Frozen = True
+                        print("Congelou o Mini Inimigo 2!")
             print("-------------------------------------------------------------")
             wait()
             clear()
@@ -1407,15 +1727,23 @@ def p2magic():
                 p2hp -= 40
                 if p2hp < 0:
                     p2hp = 0
-                print("Descarregou o ataque supremo!")
+                print("Descarregou o ataque supremo em todos os inimigos!")
                 print("-------------------------------------------------------------")
                 atkDebuff = True
                 atkDebuffTurns = 0
                 defDebuff = True
                 defDebuffTurns = 0
                 p2sp = p2MaxSP
-                dano_final = aplicar_dano_inimigo(50, atacante=2, pode_parry=False)
-                print(f"Deu {dano_final} de dano com o ataque supremo!")
+                ult_p2_dmg = 25 if p2Distress else 50
+                if enemyhp > 0:
+                    dano_final = aplicar_dano_inimigo(ult_p2_dmg, atacante=2, pode_parry=False, alvo=1)
+                    print(f"Deu {dano_final} de dano no inimigo principal com o ataque supremo!")
+                if mini1hp > 0:
+                    dano_m1 = aplicar_dano_inimigo(ult_p2_dmg, atacante=2, pode_parry=False, alvo=2)
+                    print(f"Deu {dano_m1} de dano no Mini Inimigo 1!")
+                if mini2hp > 0:
+                    dano_m2 = aplicar_dano_inimigo(ult_p2_dmg, atacante=2, pode_parry=False, alvo=3)
+                    print(f"Deu {dano_m2} de dano no Mini Inimigo 2!")
                 wait()
                 clear()
                 return True
@@ -1549,17 +1877,52 @@ def aplicar_dano_p2(dano):
         p2hp = 0
     return dano
 
+def verificar_queda_tonto_p1(dano_final, is_crit):
+    global p1hp, p1Down, skipP1, p1
+    if p1hp <= 0:
+        return
+    if is_crit:
+        p1Down = True
+        print(f"Derrubou {p1}!")
+    elif p1Down:
+        chance_tonto = min(90, 20 + dano_final)
+        if random.randint(1, 100) <= chance_tonto:
+            skipP1 = True
+            p1Down = False
+            print(f"{p1} ficou tonto e vai perder o próximo turno!")
+        else:
+            p1Down = False
+            print(f"{p1} não ficou tonto e se levantou!")
+
+def verificar_queda_tonto_p2(dano_final, is_crit):
+    global p2hp, p2Down, skipP2, p2
+    if p2hp <= 0:
+        return
+    if is_crit:
+        p2Down = True
+        print(f"Derrubou {p2}!")
+    elif p2Down:
+        chance_tonto = min(90, 20 + dano_final)
+        if random.randint(1, 100) <= chance_tonto:
+            skipP2 = True
+            p2Down = False
+            print(f"{p2} ficou tonto e vai perder o próximo turno!")
+        else:
+            p2Down = False
+            print(f"{p2} não ficou tonto e se levantou!")
+
 def enemyActions():
-    global p1hp, p1sp, p2hp, p2sp, enemyhp, enemyMaxHP, p1target, p2target, skipEnemy, enemyFrozen, enemyDefend, enemyChargeActive, enemyParryActive, skipP1, skipP2, playerChoice, p1block, wolfActive, wolfTurns, parryActive, atkDebuff, atkDebuffTurns
-    global p1MotivateATK, p2MotivateATK, p1MotivateDEF, p2MotivateDEF, abilityCharge, ragedEnemy, speed, speedTurns, enemyDistress, p1onFire, p1fireTurns, p2onFire, p2fireTurns, damageDealt, p2Damage, tauntActive, tauntTurns
+    global p1hp, p1sp, p2hp, p2sp, enemyhp, enemyMaxHP, p1target, p2target, skipEnemy, enemyDown, enemyFrozen, enemyDefend, enemyChargeActive, skipP1, skipP2, p1Down, p2Down, p1Frozen, p2Frozen, playerChoice, p1block, wolfActive, wolfTurns, parryActive, atkDebuff, atkDebuffTurns
+    global p1MotivateATK, p2MotivateATK, p1MotivateDEF, p2MotivateDEF, abilityCharge, ragedEnemy, speed, speedTurns, enemyDistress, p1onFire, p1fireTurns, p2onFire, p2fireTurns, damageDealt, p2Damage, tauntActive, tauntTurns, enemyDown
+    global mini1hp, mini2hp, mini1Turns, mini2Turns, mini1Protect, mini2Protect, mini1Down, mini2Down, mini1Frozen, mini2Frozen, skipMini1, skipMini2
     if p1hp <= 0 and p2hp <= 0:
         return
     if skipEnemy:
         print("O inimigo não pode se mexer!")
         skipEnemy = False
         enemyFrozen = False
+        enemyDown = False
         enemyDefend = False
-        enemyParryActive = False
         wait()
         clear()
         if parryActive:
@@ -1588,6 +1951,12 @@ def enemyActions():
                 clear()
         return
 
+    if enemyDown:
+        enemyDown = False
+        print("O inimigo se levantou!")
+        wait()
+        clear()
+
     extra_turns = 1
     combo_usado = False
     while extra_turns > 0:
@@ -1609,9 +1978,9 @@ def enemyActions():
                     peso_p1 -= 10
             if parryActive:
                 peso_p1 = min(90, peso_p1 + 30)
-            if skipP1 and p1hp <= 45:
+            if (skipP1 or p1Down) and p1hp <= 45:
                 peso_p1 = min(95, peso_p1 + 15)
-            elif skipP2 and p2hp <= 45:
+            elif (skipP2 or p2Down) and p2hp <= 45:
                 peso_p1 = max(5, peso_p1 - 15)
             playerTarget = 1 if random.randint(1, 100) <= peso_p1 else 2
         elif p1hp > 0:
@@ -1622,7 +1991,7 @@ def enemyActions():
         hp_ratio = enemyhp / enemyMaxHP
         target_hp = p1hp if playerTarget == 1 else p2hp
         target_burning = p1onFire if playerTarget == 1 else p2onFire
-        target_stunned = skipP1 if playerTarget == 1 else skipP2
+        target_stunned = (skipP1 or p1Down) if playerTarget == 1 else (skipP2 or p2Down)
 
         jogador_preparando_dano = abilityCharge or p1MotivateATK or p2MotivateATK
         if jogador_preparando_dano and random.randint(1, 100) <= 55:
@@ -1633,17 +2002,28 @@ def enemyActions():
             clear()
             continue
 
-        if ragedEnemy and not enemyChargeActive and not enemyParryActive and random.randint(1, 100) <= 30:
-            if random.randint(1, 2) == 1:
-                enemyChargeActive = True
-                print("O inimigo carregou seu próximo ataque físico!")
+        if ragedEnemy and random.randint(1, 100) <= 30:
+            if mini1hp <= 0 and mini2hp <= 0 and random.randint(1, 2) == 1:
+                mini1hp = 75
+                mini2hp = 75
+                mini1Turns = 0
+                mini2Turns = 0
+                mini1Protect = False
+                mini2Protect = False
+                mini1Down = False
+                mini2Down = False
+                mini1Frozen = False
+                mini2Frozen = False
+                skipMini1 = False
+                skipMini2 = False
+                print("Duas versões mini se partem dele e ganham forma!")
                 print("-------------------------------------------------------------")
                 wait()
                 clear()
                 continue
-            else:
-                enemyParryActive = True
-                print("O inimigo entrou em postura de parry!")
+            elif not enemyChargeActive:
+                enemyChargeActive = True
+                print("O inimigo carregou seu próximo ataque físico!")
                 print("-------------------------------------------------------------")
                 wait()
                 clear()
@@ -1724,18 +2104,24 @@ def enemyActions():
             if playerTarget == 1:
                 if ragedEnemy == True:
                     enemyatk = random.randint(10, 35) + p1target
+                    era_charge = enemyChargeActive
                     if enemyChargeActive:
                         enemyatk *= 2
                         enemyChargeActive = False
                         print("O inimigo descarregou o Charge!")
                     if tauntActive:
                         enemyatk = max(0, int(enemyatk * 0.8))
-                    if skipP1:
+                    if skipP1 or p1Down:
                         enemyatk = int(enemyatk * 1.25)
                         print(f"O inimigo aproveitou a guarda aberta de {p1}!")
                     if enemyDistress:
                         enemyatk //= 2
-                    enemyCrit = 4 if skipP1 else random.randint(1, 4)
+                    if p1Frozen:
+                        enemyCrit = 4
+                    elif era_charge:
+                        enemyCrit = random.randint(3, 4)
+                    else:
+                        enemyCrit = random.randint(1, 4)
                     if p1Desviou():
                         print(f"O inimigo atacou {p1} mas ele(a) desviou!")
                         print("-------------------------------------------------------------")
@@ -1745,8 +2131,12 @@ def enemyActions():
                         if enemyCrit == 4:
                             enemyatk = int(enemyatk * 1.5)
                             dano_final = aplicar_dano_p1(enemyatk)
-                            skipP1 = True
-                            print(f"Crítico! O inimigo atacou {p1} e deu {dano_final} de dano! Derrubou {p1}!")
+                            if p1Frozen:
+                                p1Frozen = False
+                                print(f"Quebrou o gelo! Crítico garantido! O inimigo atacou {p1} e deu {dano_final} de dano!")
+                            else:
+                                print(f"Crítico! O inimigo atacou {p1} e deu {dano_final} de dano!")
+                            verificar_queda_tonto_p1(dano_final, True)
                             print("-------------------------------------------------------------")
                             wait()
                             clear()
@@ -1756,6 +2146,7 @@ def enemyActions():
                         else:
                             dano_final = aplicar_dano_p1(enemyatk)
                             print(f"O inimigo atacou {p1} e deu {dano_final} de dano!")
+                            verificar_queda_tonto_p1(dano_final, False)
                             print("-------------------------------------------------------------")
                             wait()
                             clear()
@@ -1763,7 +2154,7 @@ def enemyActions():
                     enemyatk = random.randint(7, 28) + p1target
                     if tauntActive:
                         enemyatk = max(0, int(enemyatk * 0.8))
-                    if skipP1:
+                    if skipP1 or p1Down:
                         enemyatk = int(enemyatk * 1.25)
                         print(f"O inimigo aproveitou a guarda aberta de {p1}!")
                     if enemyDistress:
@@ -1780,28 +2171,42 @@ def enemyActions():
                             if atkDebuffTurns >= 3:
                                 atkDebuff = False
                                 atkDebuffTurns = 0
-                        if skipP1:
+                        if p1Frozen:
                             enemyatk = int(enemyatk * 1.5)
+                            p1Frozen = False
                             dano_final = aplicar_dano_p1(enemyatk)
-                            print(f"Crítico no alvo congelado! O inimigo atacou {p1} e deu {dano_final} de dano!")
+                            print(f"Quebrou o gelo! Crítico garantido! O inimigo atacou {p1} e deu {dano_final} de dano!")
+                            verificar_queda_tonto_p1(dano_final, True)
+                            wait()
+                            clear()
+                            if not combo_usado:
+                                combo_usado = True
+                                extra_turns += 1
                         else:
                             dano_final = aplicar_dano_p1(enemyatk)
                             print(f"O inimigo atacou {p1} e deu {dano_final} de dano!")
-                        wait()
-                        clear()
+                            verificar_queda_tonto_p1(dano_final, False)
+                            wait()
+                            clear()
             elif playerTarget == 2:
                 if ragedEnemy == True:
                     enemyatk = random.randint(10, 35) + p2target
+                    era_charge = enemyChargeActive
                     if enemyChargeActive:
                         enemyatk *= 2
                         enemyChargeActive = False
                         print("O inimigo descarregou o Charge!")
-                    if skipP2:
+                    if skipP2 or p2Down:
                         enemyatk = int(enemyatk * 1.25)
                         print(f"O inimigo aproveitou a guarda aberta de {p2}!")
                     if enemyDistress:
                         enemyatk //= 2
-                    enemyCrit = 4 if skipP2 else random.randint(1, 4)
+                    if p2Frozen:
+                        enemyCrit = 4
+                    elif era_charge:
+                        enemyCrit = random.randint(3, 4)
+                    else:
+                        enemyCrit = random.randint(1, 4)
                     if speed and random.randint(1, 4) == 1:
                         print(f"O inimigo atacou {p2} mas ele(a) desviou!")
                         print("-------------------------------------------------------------")
@@ -1811,7 +2216,7 @@ def enemyActions():
                         if enemyCrit == 4:
                             enemyatk = int(enemyatk * 1.5)
                         dano_refletido = aplicar_dano_inimigo(enemyatk, atacante=2, pode_parry=False)
-                        skipEnemy = True
+                        enemyDown = True
                         print(f"{p2} deu um parry no ataque do inimigo! -{dano_refletido} HP e derrubou o inimigo!")
                         print("-------------------------------------------------------------")
                         parryActive = False
@@ -1821,8 +2226,12 @@ def enemyActions():
                         if enemyCrit == 4:
                             enemyatk = int(enemyatk * 1.5)
                             dano_final = aplicar_dano_p2(enemyatk)
-                            skipP2 = True
-                            print(f"Crítico! O inimigo atacou {p2} e deu {dano_final} de dano! Derrubou {p2}!")
+                            if p2Frozen:
+                                p2Frozen = False
+                                print(f"Quebrou o gelo! Crítico garantido! O inimigo atacou {p2} e deu {dano_final} de dano!")
+                            else:
+                                print(f"Crítico! O inimigo atacou {p2} e deu {dano_final} de dano!")
+                            verificar_queda_tonto_p2(dano_final, True)
                             print("-------------------------------------------------------------")
                             wait()
                             clear()
@@ -1832,12 +2241,13 @@ def enemyActions():
                         else:
                             dano_final = aplicar_dano_p2(enemyatk)
                             print(f"O inimigo atacou {p2} e deu {dano_final} de dano!")
+                            verificar_queda_tonto_p2(dano_final, False)
                             print("-------------------------------------------------------------")
                             wait()
                             clear()
                 else:
                     enemyatk = random.randint(7, 28) + p2target
-                    if skipP2:
+                    if skipP2 or p2Down:
                         enemyatk = int(enemyatk * 1.25)
                         print(f"O inimigo aproveitou a guarda aberta de {p2}!")
                     if enemyDistress:
@@ -1856,22 +2266,30 @@ def enemyActions():
                                 atkDebuffTurns = 0
                         if parryActive:
                             dano_refletido = aplicar_dano_inimigo(enemyatk, atacante=2, pode_parry=False)
-                            skipEnemy = True
+                            enemyDown = True
                             print(f"{p2} deu um parry no ataque do inimigo! -{dano_refletido} HP e derrubou o inimigo!")
                             print("-------------------------------------------------------------")
                             parryActive = False
                             wait()
                             clear()
                         else:
-                            if skipP2:
+                            if p2Frozen:
                                 enemyatk = int(enemyatk * 1.5)
+                                p2Frozen = False
                                 dano_final = aplicar_dano_p2(enemyatk)
-                                print(f"Crítico no alvo congelado! O inimigo atacou {p2} e deu {dano_final} de dano!")
+                                print(f"Quebrou o gelo! Crítico garantido! O inimigo atacou {p2} e deu {dano_final} de dano!")
+                                verificar_queda_tonto_p2(dano_final, True)
+                                wait()
+                                clear()
+                                if not combo_usado:
+                                    combo_usado = True
+                                    extra_turns += 1
                             else:
                                 dano_final = aplicar_dano_p2(enemyatk)
                                 print(f"O inimigo atacou {p2} e deu {dano_final} de dano!")
-                            wait()
-                            clear()
+                                verificar_queda_tonto_p2(dano_final, False)
+                                wait()
+                                clear()
         elif enemyChoice == 2:
             if enemySpell == 1:
                 playerChoice = 2
@@ -1882,7 +2300,7 @@ def enemyActions():
                         enemyFire = random.randint(10, 36) + p1target
                     if tauntActive:
                         enemyFire = max(0, int(enemyFire * 0.8))
-                    if skipP1:
+                    if skipP1 or p1Down:
                         enemyFire = int(enemyFire * 1.25)
                         print(f"O inimigo incinerou {p1} enquanto estava imobilizado!")
                     if enemyDistress:
@@ -1901,7 +2319,8 @@ def enemyActions():
                                 atkDebuffTurns = 0
                         dano_final = aplicar_dano_p1(enemyFire)
                         print(f"O inimigo usou fogo contra {p1}! Tomou {dano_final} de dano.")
-                        enemyBurn = random.randint(1, 3 if skipP1 else 4)
+                        verificar_queda_tonto_p1(dano_final, False)
+                        enemyBurn = random.randint(1, 3 if (skipP1 or p1Down) else 4)
                         if enemyBurn == 1 and p1hp > 0:
                             p1onFire = True
                             p1fireTurns = 0
@@ -1913,7 +2332,7 @@ def enemyActions():
                         enemyFire = random.randint(12, 40) + p2target
                     else:
                         enemyFire = random.randint(10, 36) + p2target
-                    if skipP2:
+                    if skipP2 or p2Down:
                         enemyFire = int(enemyFire * 1.25)
                         print(f"O inimigo incinerou {p2} enquanto estava imobilizado!")
                     if enemyDistress:
@@ -1932,7 +2351,7 @@ def enemyActions():
                                 atkDebuffTurns = 0
                         if parryActive:
                             dano_refletido = aplicar_dano_inimigo(enemyFire, atacante=2, pode_parry=False)
-                            skipEnemy = True
+                            enemyDown = True
                             print(f"{p2} deu um parry no ataque do inimigo! -{dano_refletido} HP e derrubou o inimigo!")
                             print("-------------------------------------------------------------")
                             parryActive = False
@@ -1941,7 +2360,8 @@ def enemyActions():
                         else:
                             dano_final = aplicar_dano_p2(enemyFire)
                             print(f"O inimigo usou fogo contra {p2}! Tomou {dano_final} de dano.")
-                            enemyBurn = random.randint(1, 3 if skipP2 else 4)
+                            verificar_queda_tonto_p2(dano_final, False)
+                            enemyBurn = random.randint(1, 3 if (skipP2 or p2Down) else 4)
                             if enemyBurn == 1 and p2hp > 0:
                                 p2onFire = True
                                 p2fireTurns = 0
@@ -1976,12 +2396,14 @@ def enemyActions():
                                 atkDebuffTurns = 0
                         dano_final = aplicar_dano_p1(enemyIce)
                         print(f"O inimigo usou gelo contra {p1}! Tomou {dano_final} de dano.")
+                        verificar_queda_tonto_p1(dano_final, False)
                         if ragedEnemy:
                             enemyFreeze = random.randint(1, 2)
                         else:
                             enemyFreeze = random.randint(1, 3)
                         if enemyFreeze == 1 and p1hp > 0:
                             skipP1 = True
+                            p1Frozen = True
                             time.sleep(2)
                             print(f"Congelou! {p1} não pode se mexer!")
                             if ragedEnemy and not combo_usado:
@@ -2014,7 +2436,7 @@ def enemyActions():
                                 atkDebuffTurns = 0
                         if parryActive:
                             dano_refletido = aplicar_dano_inimigo(enemyIce, atacante=2, pode_parry=False)
-                            skipEnemy = True
+                            enemyDown = True
                             print(f"{p2} deu um parry no ataque do inimigo! -{dano_refletido} HP e derrubou o inimigo!")
                             print("-------------------------------------------------------------")
                             parryActive = False
@@ -2023,12 +2445,14 @@ def enemyActions():
                         else:
                             dano_final = aplicar_dano_p2(enemyIce)
                             print(f"O inimigo usou gelo contra {p2}! Tomou {dano_final} de dano.")
+                            verificar_queda_tonto_p2(dano_final, False)
                             if ragedEnemy:
                                 enemyFreeze = random.randint(1, 2)
                             else:
                                 enemyFreeze = random.randint(1, 3)
                             if enemyFreeze == 1 and p2hp > 0:
                                 skipP2 = True
+                                p2Frozen = True
                                 time.sleep(2)
                                 print(f"Congelou! {p2} não pode se mexer!")
                                 if ragedEnemy and not combo_usado:
@@ -2060,27 +2484,29 @@ def enemyActions():
                     if p1Desviou():
                         print(f"O inimigo atacou loucamente! Mas {p1} desviou!")
                     else:
-                        dano_p1_area = int(dano_area * 1.25) if skipP1 else dano_area
+                        dano_p1_area = int(dano_area * 1.25) if (skipP1 or p1Down) else dano_area
                         if tauntActive:
                             dano_p1_area = max(0, int(dano_p1_area * 0.8))
-                        if skipP1:
+                        if skipP1 or p1Down:
                             print(f"{p1} estava vulnerável ao ataque em área!")
                         dano_final_p1 = aplicar_dano_p1(dano_p1_area)
                         print(f"O inimigo atacou loucamente! {p1} foi atingido por {dano_final_p1} HP.")
+                        verificar_queda_tonto_p1(dano_final_p1, False)
                 if p2hp > 0:
                     if speed and random.randint(1, 4) == 1:
                         print(f"O inimigo atacou loucamente! Mas {p2} desviou!")
                     elif parryActive:
                         dano_refletido = aplicar_dano_inimigo(dano_area, atacante=2, pode_parry=False)
-                        skipEnemy = True
+                        enemyDown = True
                         parryActive = False
                         print(f"{p2} deu um parry no ataque louco do inimigo! -{dano_refletido} HP e derrubou o inimigo!")
                     else:
-                        dano_p2_area = int(dano_area * 1.25) if skipP2 else dano_area
-                        if skipP2:
+                        dano_p2_area = int(dano_area * 1.25) if (skipP2 or p2Down) else dano_area
+                        if skipP2 or p2Down:
                             print(f"{p2} estava vulnerável ao ataque em área!")
                         dano_final_p2 = aplicar_dano_p2(dano_p2_area)
                         print(f"O inimigo atacou loucamente! {p2} foi atingido por {dano_final_p2} HP.")
+                        verificar_queda_tonto_p2(dano_final_p2, False)
                 wait()
                 clear()
 
@@ -2111,6 +2537,154 @@ def enemyActions():
             wait()
             clear()
 
+def miniActions():
+    global mini1hp, mini2hp, mini1Turns, mini2Turns, mini1Protect, mini2Protect, mini1Down, mini2Down, mini1Frozen, mini2Frozen, skipMini1, skipMini2
+    global enemyhp, enemyMaxHP, p1hp, p2hp, p1, p2, p1Distress, p1DistressTurns, p2Distress, p2DistressTurns
+
+    if mini1hp > 0 and (p1hp > 0 or p2hp > 0) and enemyhp > 0:
+        mini1Protect = False
+        mini1Turns += 1
+        if skipMini1:
+            print("Mini Inimigo 1 não pode se mexer!")
+            skipMini1 = False
+            mini1Frozen = False
+            mini1Down = False
+            wait()
+            clear()
+        else:
+            if mini1Down:
+                mini1Down = False
+                print("Mini Inimigo 1 se levantou!")
+                wait()
+                clear()
+            if mini1Turns >= 3:
+                dano_exp = random.randint(15, 30)
+                print(f"Mini Inimigo 1 explodiu! Causou {dano_exp} de dano para todos os jogadores!")
+                if p1hp > 0:
+                    d1 = aplicar_dano_p1(dano_exp)
+                    print(f"{p1} recebeu {d1} de dano!")
+                if p2hp > 0:
+                    d2 = aplicar_dano_p2(dano_exp)
+                    print(f"{p2} recebeu {d2} de dano!")
+                mini1hp = 0
+                mini1Down = False
+                mini1Frozen = False
+                skipMini1 = False
+                print("-------------------------------------------------------------")
+                wait()
+                clear()
+            else:
+                acoes_m1 = [1, 3]
+                if mini1hp > 25 and enemyhp < enemyMaxHP:
+                    acoes_m1.append(2)
+                escolha_m1 = random.choice(acoes_m1)
+                if escolha_m1 == 1:
+                    mini1Protect = True
+                    print("Mini Inimigo 1 usou seu corpo para proteger o chefe!")
+                    print("-------------------------------------------------------------")
+                    wait()
+                    clear()
+                elif escolha_m1 == 2:
+                    mini1hp -= 25
+                    enemyhp += 25
+                    if enemyhp > enemyMaxHP:
+                        enemyhp = enemyMaxHP
+                    print("Mini Inimigo 1 tirou 25 de sua vida para curar o chefe!")
+                    print("-------------------------------------------------------------")
+                    wait()
+                    clear()
+                elif escolha_m1 == 3:
+                    vivos = []
+                    if p1hp > 0:
+                        vivos.append(1)
+                    if p2hp > 0:
+                        vivos.append(2)
+                    if vivos:
+                        alvo_grito = random.choice(vivos)
+                        if alvo_grito == 1:
+                            p1Distress = True
+                            p1DistressTurns = 0
+                            print(f"Mini Inimigo 1 deu um grito! {p1} ficou distressado! -ATK")
+                        else:
+                            p2Distress = True
+                            p2DistressTurns = 0
+                            print(f"Mini Inimigo 1 deu um grito! {p2} ficou distressado! -ATK")
+                        print("-------------------------------------------------------------")
+                        wait()
+                        clear()
+
+    if mini2hp > 0 and (p1hp > 0 or p2hp > 0) and enemyhp > 0:
+        mini2Protect = False
+        mini2Turns += 1
+        if skipMini2:
+            print("Mini Inimigo 2 não pode se mexer!")
+            skipMini2 = False
+            mini2Frozen = False
+            mini2Down = False
+            wait()
+            clear()
+        else:
+            if mini2Down:
+                mini2Down = False
+                print("Mini Inimigo 2 se levantou!")
+                wait()
+                clear()
+            if mini2Turns >= 3:
+                dano_exp = random.randint(15, 30)
+                print(f"Mini Inimigo 2 explodiu! Causou {dano_exp} de dano para todos os jogadores!")
+                if p1hp > 0:
+                    d1 = aplicar_dano_p1(dano_exp)
+                    print(f"{p1} recebeu {d1} de dano!")
+                if p2hp > 0:
+                    d2 = aplicar_dano_p2(dano_exp)
+                    print(f"{p2} recebeu {d2} de dano!")
+                mini2hp = 0
+                mini2Down = False
+                mini2Frozen = False
+                skipMini2 = False
+                print("-------------------------------------------------------------")
+                wait()
+                clear()
+            else:
+                acoes_m2 = [1, 3]
+                if mini2hp > 25 and enemyhp < enemyMaxHP:
+                    acoes_m2.append(2)
+                escolha_m2 = random.choice(acoes_m2)
+                if escolha_m2 == 1:
+                    mini2Protect = True
+                    print("Mini Inimigo 2 usou seu corpo para proteger o chefe!")
+                    print("-------------------------------------------------------------")
+                    wait()
+                    clear()
+                elif escolha_m2 == 2:
+                    mini2hp -= 25
+                    enemyhp += 25
+                    if enemyhp > enemyMaxHP:
+                        enemyhp = enemyMaxHP
+                    print("Mini Inimigo 2 tirou 25 de sua vida para curar o chefe!")
+                    print("-------------------------------------------------------------")
+                    wait()
+                    clear()
+                elif escolha_m2 == 3:
+                    vivos = []
+                    if p1hp > 0:
+                        vivos.append(1)
+                    if p2hp > 0:
+                        vivos.append(2)
+                    if vivos:
+                        alvo_grito = random.choice(vivos)
+                        if alvo_grito == 1:
+                            p1Distress = True
+                            p1DistressTurns = 0
+                            print(f"Mini Inimigo 2 deu um grito! {p1} ficou distressado! -ATK")
+                        else:
+                            p2Distress = True
+                            p2DistressTurns = 0
+                            print(f"Mini Inimigo 2 deu um grito! {p2} ficou distressado! -ATK")
+                        print("-------------------------------------------------------------")
+                        wait()
+                        clear()
+
 # o jogo
 clear()
 print("-----------------------------------")
@@ -2124,7 +2698,7 @@ while (p1hp > 0 or p2hp > 0) and enemyhp > 0:
         burn()
     if enemyhp <= 0:
         break
-    if enemyDistress:
+    if enemyDistress or p1Distress or p2Distress:
         distress()
     if wolfActive:
         if wolfTurns < 3:
@@ -2187,7 +2761,7 @@ while (p1hp > 0 or p2hp > 0) and enemyhp > 0:
             clear()
 
     if enemyhp <= 125 and ragedEnemy == False:
-        print("O inimigo está furioso! Ataque e magia subiram e ele ganhou Parry e Charge!")
+        print("O inimigo está furioso! Ataque e magia subiram e ele ganhou novas habilidades!")
         enemyMaxHP = 500
         enemyhp = 375
         if enemyhp > enemyMaxHP:
@@ -2196,6 +2770,8 @@ while (p1hp > 0 or p2hp > 0) and enemyhp > 0:
         wait()
         clear()
     enemyActions()
+    if (p1hp > 0 or p2hp > 0) and enemyhp > 0 and (mini1hp > 0 or mini2hp > 0):
+        miniActions()
 
     turns += 1
     if ult == True:
